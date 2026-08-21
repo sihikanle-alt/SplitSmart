@@ -24,11 +24,23 @@ export default function ExpenseHistory() {
     const { data: { user } } = await supabase.auth.getUser();
     setCurrentUser(user);
 
-    const { data } = await supabase.from('groups').select('*');
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
+    // Fetch ONLY groups created by the current user
+    const { data } = await supabase
+      .from('groups')
+      .select('*')
+      .eq('created_by', user.id);
+
     if (data && data.length > 0) {
       setGroups(data);
       setSelectedGroupId(data[0].id);
     } else {
+      setGroups([]);
+      setSelectedGroupId('');
       setLoading(false);
     }
   };
@@ -67,7 +79,7 @@ export default function ExpenseHistory() {
     }
 
     // Fallback display format
-    return `User (${userId.slice(0, 6)})`;
+    return `User (${userId ? userId.slice(0, 6) : 'Unknown'})`;
   };
 
   const filteredExpenses = expenses.filter(exp => {
