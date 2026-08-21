@@ -10,12 +10,24 @@ export default function Dashboard({ onSelectGroup, selectedGroupId }) {
   }, []);
 
   const fetchGroups = async () => {
-    const { data } = await supabase.from('groups').select('*');
+    // 1. Get current logged-in user
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) return;
+
+    // 2. Fetch ONLY groups created by this user
+    const { data } = await supabase
+      .from('groups')
+      .select('*')
+      .eq('created_by', user.id);
+
     if (data && data.length > 0) {
       setGroups(data);
       if (!selectedGroupId) {
         onSelectGroup(data[0].id); // Select first group by default
       }
+    } else {
+      setGroups([]); // Set empty array if user has no groups
     }
   };
 
