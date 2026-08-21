@@ -16,6 +16,8 @@ export default function GroupDetails({ groupId }) {
   useEffect(() => {
     if (groupId) {
       fetchGroupData();
+    } else {
+      setLoading(false);
     }
   }, [groupId]);
 
@@ -25,11 +27,24 @@ export default function GroupDetails({ groupId }) {
     const { data: { user } } = await supabase.auth.getUser();
     setCurrentUser(user);
 
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
+    // Fetch group ONLY if created by current logged-in user
     const { data: groupData } = await supabase
       .from('groups')
       .select('*')
       .eq('id', groupId)
-      .single();
+      .eq('created_by', user.id)
+      .maybeSingle();
+
+    if (!groupData) {
+      setGroup(null);
+      setLoading(false);
+      return;
+    }
 
     const { data: memberData } = await supabase
       .from('group_members')
@@ -84,7 +99,7 @@ export default function GroupDetails({ groupId }) {
       }
     }
 
-    return name ? formatDisplayName(name) : `Member (${userId.slice(0, 6)})`;
+    return name ? formatDisplayName(name) : `Member (${userId ? userId.slice(0, 6) : 'Unknown'})`;
   };
 
   const simplifiedDebts = calculateDebtSimplification(members, expenses);
@@ -104,8 +119,8 @@ export default function GroupDetails({ groupId }) {
     }
   };
 
-  if (loading) return <p>Loading group details...</p>;
-  if (!group) return <p>Please select a group from the dashboard.</p>;
+  if (loading) return <p style={{ textAlign: 'center' }}>Loading group details...</p>;
+  if (!group) return <p style={{ textAlign: 'center', color: '#6b7280' }}>No group selected or you do not have permission to view this group.</p>;
 
   return (
     <div style={{ maxWidth: '800px', margin: '0 auto', padding: '20px' }}>
