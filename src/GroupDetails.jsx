@@ -68,13 +68,12 @@ export default function GroupDetails({ groupId }) {
   };
 
   const getMemberName = (memberId) => {
-    const member = members.find(m => (m.id || m.user_id) === memberId);
+    const member = members.find(m => String(m.id || m.user_id) === String(memberId));
     return member?.name || member?.full_name || 'Member';
   };
 
   const simplifiedDebts = calculateDebtSimplification(members, expenses);
 
-  // FIX: Settle Up direct transfer logic (Direct debt reduction without re-splitting)
   const handleSettleUp = async (fromUser, toUser, amount) => {
     const fromName = getMemberName(fromUser);
     const toName = getMemberName(toUser);
@@ -85,6 +84,7 @@ export default function GroupDetails({ groupId }) {
         description: `🤝 Settlement: ${fromName} paid ${toName}`,
         amount: parseFloat(amount),
         paid_by: fromUser,
+        received_by: toUser,
         is_settlement: true
       }
     ]);
@@ -133,7 +133,7 @@ export default function GroupDetails({ groupId }) {
         </form>
       </div>
 
-      {/* Path A & Path B */}
+      {/* Tabs */}
       <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
         <button
           onClick={() => setActiveTab('manual')}

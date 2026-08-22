@@ -5,32 +5,34 @@ export function calculateDebtSimplification(members, expenses) {
 
   const netBalances = {};
 
+  // Track all valid member IDs accurately
   members.forEach((m) => {
-    const id = m.id || m.user_id;
+    const id = String(m.id || m.user_id);
     if (id) netBalances[id] = 0;
   });
 
+  const memberIds = Object.keys(netBalances);
+  if (memberIds.length === 0) return [];
+
   expenses.forEach((expense) => {
-    const payerId = expense.paid_by;
+    const payerId = String(expense.paid_by);
     const totalAmount = parseFloat(expense.amount || 0);
 
-    // If it's a settlement, apply direct credit without re-splitting
     if (expense.is_settlement) {
-      if (netBalances[payerId] !== undefined) {
-        netBalances[payerId] += totalAmount;
-      }
+      // Direct transfer: Payer increases balance, Receiver decreases balance
+      const receiverId = String(expense.received_by);
+      if (netBalances[payerId] !== undefined) netBalances[payerId] += totalAmount;
+      if (netBalances[receiverId] !== undefined) netBalances[receiverId] -= totalAmount;
     } else {
-      // Regular shared expense split equally
+      // Shared expense: Payer gets full credit
       if (netBalances[payerId] !== undefined) {
         netBalances[payerId] += totalAmount;
       }
 
-      const share = totalAmount / members.length;
-      members.forEach((m) => {
-        const mId = m.id || m.user_id;
-        if (netBalances[mId] !== undefined) {
-          netBalances[mId] -= share;
-        }
+      // Everyone (including payer) pays equal share
+      const share = totalAmount / memberIds.length;
+      memberIds.forEach((mId) => {
+        netBalances[mId] -= share;
       });
     }
   });
