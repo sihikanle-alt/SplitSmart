@@ -69,7 +69,7 @@ export default function GroupDetails({ groupId }) {
 
   const getMemberName = (memberId) => {
     const member = members.find(m => String(m.id || m.user_id) === String(memberId));
-    return member?.name || member?.full_name || 'Member';
+    return member?.name || member?.full_name || 'Gemini';
   };
 
   const simplifiedDebts = calculateDebtSimplification(members, expenses);
@@ -113,7 +113,7 @@ export default function GroupDetails({ groupId }) {
           ) : (
             members.map((m) => (
               <span key={m.id || m.user_id} style={{ backgroundColor: '#0f172a', color: '#38bdf8', border: '1px solid #0284c7', padding: '4px 12px', borderRadius: '16px', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                👤 {m.name || m.full_name || 'Member'}
+                👤 {m.name || m.full_name || 'Gemini'}
               </span>
             ))
           )}

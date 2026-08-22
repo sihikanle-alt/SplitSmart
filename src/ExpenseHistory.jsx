@@ -51,8 +51,8 @@ export default function ExpenseHistory({ groupId: initialGroupId }) {
   };
 
   const getMemberName = (memberId) => {
-    const member = members.find((m) => (m.id || m.user_id) === memberId);
-    return member?.name || member?.full_name || 'Member';
+    const member = members.find((m) => String(m.id || m.user_id) === String(memberId));
+    return member?.name || member?.full_name || 'Gemini';
   };
 
   return (

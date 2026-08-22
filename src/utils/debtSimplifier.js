@@ -8,7 +8,7 @@ export function calculateDebtSimplification(members, expenses) {
 
   if (totalMemberCount === 0) return [];
 
-  // Map to hold pair balances: pairwiseDebts[fromId][toId] = amount
+  // Map to hold pairwise debts directly: pairwiseDebts[fromId][toId] = amount
   const pairwiseDebts = {};
   memberIds.forEach((id1) => {
     pairwiseDebts[id1] = {};
@@ -38,7 +38,7 @@ export function calculateDebtSimplification(members, expenses) {
     }
   });
 
-  // Net out debts directly between pairs (e.g., if S owes A 500 and A owes S 250 -> S owes A 250)
+  // Net out debts directly between pairs
   const transactions = [];
 
   for (let i = 0; i < memberIds.length; i++) {
