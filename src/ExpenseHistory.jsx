@@ -1,31 +1,48 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 
-export default function ExpenseHistory({ groupId }) {
+export default function ExpenseHistory({ groupId: initialGroupId }) {
+  const [groups, setGroups] = useState([]);
+  const [selectedGroupId, setSelectedGroupId] = useState(initialGroupId || '');
   const [expenses, setExpenses] = useState([]);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (groupId) {
-      fetchHistoryData();
-    } else {
-      setLoading(false);
-    }
-  }, [groupId]);
+    fetchGroups();
+  }, []);
 
-  const fetchHistoryData = async () => {
+  useEffect(() => {
+    if (selectedGroupId) {
+      fetchHistoryData(selectedGroupId);
+    }
+  }, [selectedGroupId]);
+
+  const fetchGroups = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data } = await supabase.from('groups').select('*').eq('created_by', user.id);
+    if (data && data.length > 0) {
+      setGroups(data);
+      if (!selectedGroupId) {
+        setSelectedGroupId(data[0].id);
+      }
+    }
+  };
+
+  const fetchHistoryData = async (gId) => {
     setLoading(true);
 
     const { data: memberData } = await supabase
       .from('group_members')
       .select('*')
-      .eq('group_id', groupId);
+      .eq('group_id', gId);
 
     const { data: expenseData } = await supabase
       .from('expenses')
       .select('*')
-      .eq('group_id', groupId)
+      .eq('group_id', gId)
       .order('created_at', { ascending: false });
 
     setMembers(memberData || []);
@@ -38,14 +55,29 @@ export default function ExpenseHistory({ groupId }) {
     return member?.name || member?.full_name || 'Member';
   };
 
-  if (loading) return <p style={{ textAlign: 'center', color: '#fff' }}>Loading history...</p>;
-  if (!groupId) return <p style={{ textAlign: 'center', color: '#94a3b8' }}>Please select a group first.</p>;
-
   return (
     <div style={{ maxWidth: '800px', margin: '0 auto', padding: '10px' }}>
       <h2 style={{ textAlign: 'center', color: '#fff' }}>📜 Expense History</h2>
 
-      {expenses.length === 0 ? (
+      {/* Group Selector Dropdown */}
+      {groups.length > 0 && (
+        <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+          <label style={{ fontWeight: 'bold', marginRight: '10px', color: '#cbd5e1' }}>Select Group:</label>
+          <select 
+            value={selectedGroupId} 
+            onChange={(e) => setSelectedGroupId(e.target.value)}
+            style={{ padding: '8px 12px', borderRadius: '6px', backgroundColor: '#1e293b', color: '#fff', border: '1px solid #475569' }}
+          >
+            {groups.map(g => (
+              <option key={g.id} value={g.id}>{g.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {loading ? (
+        <p style={{ textAlign: 'center', color: '#fff' }}>Loading history...</p>
+      ) : expenses.length === 0 ? (
         <div style={{ backgroundColor: '#1e293b', color: '#94a3b8', padding: '20px', borderRadius: '8px', textAlign: 'center' }}>
           No expenses recorded yet for this group.
         </div>
@@ -59,7 +91,7 @@ export default function ExpenseHistory({ groupId }) {
                 color: '#fff',
                 padding: '16px',
                 borderRadius: '8px',
-                borderLeft: '4px solid #2563eb',
+                borderLeft: exp.is_settlement ? '4px solid #10b981' : '4px solid #2563eb',
                 display: 'flex',
                 justify: 'space-between',
                 alignItems: 'center'
@@ -72,7 +104,7 @@ export default function ExpenseHistory({ groupId }) {
                 </p>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <span style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#10b981' }}>
+                <span style={{ fontSize: '1.2rem', fontWeight: 'bold', color: exp.is_settlement ? '#10b981' : '#f59e0b' }}>
                   ₹{exp.amount}
                 </span>
               </div>
