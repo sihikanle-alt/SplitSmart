@@ -1,21 +1,31 @@
-export function calculateDebtSimplification(members, groupExpenses) {
-  if (!members || members.length < 2) {
+export function calculateDebtSimplification(members, expenses) {
+  if (!members || members.length === 0 || !expenses || expenses.length === 0) {
     return [];
   }
 
-  const balances = {};
-  members.forEach(m => { balances[m.user_id] = 0; });
+  const netBalances = {};
 
-  groupExpenses.forEach(exp => {
-    const amount = parseFloat(exp.amount) || 0;
-    const payer = exp.paid_by;
-    const splitAmount = amount / members.length;
+  // Initialize net balance for all members
+  members.forEach((m) => {
+    const id = m.id || m.user_id;
+    if (id) netBalances[id] = 0;
+  });
 
-    members.forEach(m => {
-      if (m.user_id === payer) {
-        balances[m.user_id] += (amount - splitAmount);
-      } else {
-        balances[m.user_id] -= splitAmount;
+  // Calculate balances based on expenses
+  expenses.forEach((expense) => {
+    const payerId = expense.paid_by;
+    const totalAmount = parseFloat(expense.amount || 0);
+
+    if (netBalances[payerId] !== undefined) {
+      netBalances[payerId] += totalAmount;
+    }
+
+    // Split equally among all saved members
+    const share = totalAmount / members.length;
+    members.forEach((m) => {
+      const mId = m.id || m.user_id;
+      if (netBalances[mId] !== undefined) {
+        netBalances[mId] -= share;
       }
     });
   });
@@ -23,32 +33,32 @@ export function calculateDebtSimplification(members, groupExpenses) {
   const debtors = [];
   const creditors = [];
 
-  Object.keys(balances).forEach(userId => {
-    const bal = balances[userId];
-    if (bal < -0.01) debtors.push({ userId, amount: -bal });
-    else if (bal > 0.01) creditors.push({ userId, amount: bal });
+  Object.keys(netBalances).forEach((id) => {
+    const bal = netBalances[id];
+    if (bal < -0.01) debtors.push({ id, amount: -bal });
+    else if (bal > 0.01) creditors.push({ id, amount: bal });
   });
 
-  const simplifiedDebts = [];
+  const transactions = [];
   let i = 0, j = 0;
 
   while (i < debtors.length && j < creditors.length) {
     const debt = debtors[i];
-    const credit = creditors[j];
-    const settledAmount = Math.min(debt.amount, credit.amount);
+    const cred = creditors[j];
+    const minAmount = Math.min(debt.amount, cred.amount);
 
-    simplifiedDebts.push({
-      from: debt.userId,
-      to: credit.userId,
-      amount: settledAmount.toFixed(2)
+    transactions.push({
+      from: debt.id,
+      to: cred.id,
+      amount: minAmount.toFixed(2),
     });
 
-    debt.amount -= settledAmount;
-    credit.amount -= settledAmount;
+    debt.amount -= minAmount;
+    cred.amount -= minAmount;
 
     if (debt.amount < 0.01) i++;
-    if (credit.amount < 0.01) j++;
+    if (cred.amount < 0.01) j++;
   }
 
-  return simplifiedDebts;
+  return transactions;
 }
