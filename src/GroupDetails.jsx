@@ -67,6 +67,23 @@ export default function GroupDetails({ groupId }) {
     }
   };
 
+  const handleRemoveMember = async (memberId, memberName) => {
+    if (!window.confirm(`Are you sure you want to remove ${memberName} from this group?`)) {
+      return;
+    }
+
+    const { error } = await supabase
+      .from('group_members')
+      .delete()
+      .eq('id', memberId);
+
+    if (error) {
+      alert('Error removing member: ' + error.message);
+    } else {
+      fetchGroupData();
+    }
+  };
+
   const getMemberName = (memberId) => {
     const member = members.find(m => String(m.id || m.user_id) === String(memberId));
     return member?.name || member?.full_name || 'You';
@@ -111,11 +128,44 @@ export default function GroupDetails({ groupId }) {
           {members.length === 0 ? (
             <span style={{ fontSize: '0.85rem', color: '#64748b' }}>No members saved yet. Add below!</span>
           ) : (
-            members.map((m) => (
-              <span key={m.id || m.user_id} style={{ backgroundColor: '#0f172a', color: '#38bdf8', border: '1px solid #0284c7', padding: '4px 12px', borderRadius: '16px', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                👤 {m.name || m.full_name || 'You'}
-              </span>
-            ))
+            members.map((m) => {
+              const displayName = m.name || m.full_name || 'You';
+              return (
+                <span 
+                  key={m.id || m.user_id} 
+                  style={{ 
+                    backgroundColor: '#0f172a', 
+                    color: '#38bdf8', 
+                    border: '1px solid #0284c7', 
+                    padding: '4px 10px', 
+                    borderRadius: '16px', 
+                    fontSize: '0.85rem', 
+                    fontWeight: 'bold',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  👤 {displayName}
+                  <button
+                    onClick={() => handleRemoveMember(m.id, displayName)}
+                    title={`Remove ${displayName}`}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#ef4444',
+                      cursor: 'pointer',
+                      fontSize: '1rem',
+                      lineHeight: '1',
+                      padding: '0 2px',
+                      fontWeight: 'bold'
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })
           )}
         </div>
 
