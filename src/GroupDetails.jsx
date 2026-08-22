@@ -8,9 +8,8 @@ export default function GroupDetails({ groupId }) {
   const [group, setGroup] = useState(null);
   const [members, setMembers] = useState([]);
   const [expenses, setExpenses] = useState([]);
-  const [profiles, setProfiles] = useState({});
-  const [currentUser, setCurrentUser] = useState(null);
   const [activeTab, setActiveTab] = useState('manual');
+  const [newMemberName, setNewMemberName] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -25,14 +24,8 @@ export default function GroupDetails({ groupId }) {
     setLoading(true);
 
     const { data: { user } } = await supabase.auth.getUser();
-    setCurrentUser(user);
 
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-
-    // Fetch group ONLY if created by current logged-in user
+    // 1. Fetch group
     const { data: groupData } = await supabase
       .from('groups')
       .select('*')
@@ -46,66 +39,38 @@ export default function GroupDetails({ groupId }) {
       return;
     }
 
-    const { data: memberData } = await supabase
-      .from('group_members')
-      .select('*')
-      .eq('group_id', groupId);
-
-    const { data: expenseData } = await supabase
-      .from('expenses')
-      .select('*')
-      .eq('group_id', groupId);
-
-    const { data: profileData } = await supabase
-      .from('profiles')
-      .select('*');
-
-    const profileMap = {};
-    if (profileData) {
-      profileData.forEach(p => {
-        profileMap[p.id || p.user_id] = p.full_name || p.name || p.email;
-      });
-    }
+    // 2. Fetch members & expenses
+    const { data: memberData } = await supabase.from('group_members').select('*').eq('group_id', groupId);
+    const { data: expenseData } = await supabase.from('expenses').select('*').eq('group_id', groupId);
 
     setGroup(groupData);
     setMembers(memberData || []);
     setExpenses(expenseData || []);
-    setProfiles(profileMap);
     setLoading(false);
   };
 
-  // Format display name to strip email domain suffixes
-  const formatDisplayName = (rawName) => {
-    if (!rawName) return '';
-    return rawName.split('@')[0];
+  // Add custom local member to group (Without link sign-ups!)
+  const handleAddMember = async (e) => {
+    e.preventDefault();
+    if (!newMemberName.trim()) return;
+
+    await supabase.from('group_members').insert([
+      { group_id: groupId, name: newMemberName.trim() }
+    ]);
+
+    setNewMemberName('');
+    fetchGroupData();
   };
 
-  const getMemberName = (userId) => {
-    let name = '';
-
-    // 1. Check active user
-    if (currentUser && currentUser.id === userId) {
-      name = currentUser.user_metadata?.full_name || currentUser.email || 'You';
-    } 
-    // 2. Check profiles
-    else if (profiles[userId]) {
-      name = profiles[userId];
-    } 
-    // 3. Check group members
-    else {
-      const member = members.find(m => m.user_id === userId || m.id === userId);
-      if (member) {
-        name = member.full_name || member.name || member.email || '';
-      }
-    }
-
-    return name ? formatDisplayName(name) : `Member (${userId ? userId.slice(0, 6) : 'Unknown'})`;
+  const getMemberName = (memberId) => {
+    const member = members.find(m => (m.id || m.user_id) === memberId);
+    return member?.name || member?.full_name || `Member (${String(memberId).slice(0, 4)})`;
   };
 
   const simplifiedDebts = calculateDebtSimplification(members, expenses);
 
   const handleSettleUp = async (fromUser, toUser, amount) => {
-    const { error } = await supabase.from('expenses').insert([
+    await supabase.from('expenses').insert([
       {
         group_id: groupId,
         description: `Settlement: ${getMemberName(fromUser)} paid ${getMemberName(toUser)}`,
@@ -113,30 +78,85 @@ export default function GroupDetails({ groupId }) {
         paid_by: fromUser
       }
     ]);
-
-    if (!error) {
-      fetchGroupData();
-    }
+    fetchGroupData();
   };
 
   if (loading) return <p style={{ textAlign: 'center' }}>Loading group details...</p>;
-  if (!group) return <p style={{ textAlign: 'center', color: '#6b7280' }}>No group selected or you do not have permission to view this group.</p>;
+  if (!group) return <p style={{ textAlign: 'center', color: '#6b7280' }}>Please select a group from the dashboard.</p>;
 
   return (
     <div style={{ maxWidth: '800px', margin: '0 auto', padding: '20px' }}>
       <h2 style={{ textAlign: 'center' }}>{group.name}</h2>
-      
-      {/* Debt Simplification & Balances */}
+
+      {/* 1. Add Group Members Form */}
+      <form onSubmit={handleAddMember} style={{ display: 'flex', gap: '8px', marginBottom: '20px', justifyContent: 'center' }}>
+        <input
+          type="text"
+          placeholder="Add member name (e.g. Rahul)"
+          value={newMemberName}
+          onChange={(e) => setNewMemberName(e.target.value)}
+          style={{ padding: '8px 12px', borderRadius: '4px', border: '1px solid #ccc', width: '220px' }}
+        />
+        <button type="submit" style={{ padding: '8px 12px', backgroundColor: '#059669', color: '#fff', border: 'none', borderRadius: '4px', fontWeight: 'bold' }}>
+          + Add Member
+        </button>
+      </form>
+
+      {/* 2. Path Selection Tabs (Path A / Path B) */}
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+        <button
+          onClick={() => setActiveTab('manual')}
+          style={{
+            flex: 1,
+            padding: '12px',
+            backgroundColor: activeTab === 'manual' ? '#2563eb' : '#e5e7eb',
+            color: activeTab === 'manual' ? '#fff' : '#374151',
+            border: 'none',
+            borderRadius: '6px',
+            fontWeight: 'bold',
+            cursor: 'pointer'
+          }}
+        >
+          ✍️ Manual Entry (Path A)
+        </button>
+
+        <button
+          onClick={() => setActiveTab('scanner')}
+          style={{
+            flex: 1,
+            padding: '12px',
+            backgroundColor: activeTab === 'scanner' ? '#2563eb' : '#e5e7eb',
+            color: activeTab === 'scanner' ? '#fff' : '#374151',
+            border: 'none',
+            borderRadius: '6px',
+            fontWeight: 'bold',
+            cursor: 'pointer'
+          }}
+        >
+          📷 AI Receipt Scanner (Path B)
+        </button>
+      </div>
+
+      {/* 3. Expense Input Component */}
+      {activeTab === 'manual' ? (
+        <ManualExpenseForm groupId={groupId} members={members} onExpenseAdded={fetchGroupData} />
+      ) : (
+        <ReceiptScanner groupId={groupId} members={members} onExpenseAdded={fetchGroupData} />
+      )}
+
+      {/* 4. Output: Debt Simplification & Balances at the Bottom */}
       <div style={{ 
         backgroundColor: '#ffffff', 
         padding: '20px', 
         borderRadius: '8px', 
         boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-        marginBottom: '20px' 
+        marginTop: '30px' 
       }}>
-        <h3 style={{ marginTop: 0 }}>⚖️ Debt Simplification & Settlement ({members.length} Members)</h3>
+        <h3 style={{ marginTop: 0, color: '#1e293b' }}>⚖️ Debt Simplification & Output ({members.length} Members)</h3>
 
-        {simplifiedDebts.length === 0 ? (
+        {members.length === 0 ? (
+          <p style={{ color: '#64748b' }}>Add members above to start splitting expenses!</p>
+        ) : simplifiedDebts.length === 0 ? (
           <p style={{ color: '#059669', fontWeight: 'bold' }}>All debts are settled up!</p>
         ) : (
           simplifiedDebts.map((debt, index) => (
@@ -174,47 +194,6 @@ export default function GroupDetails({ groupId }) {
           ))
         )}
       </div>
-
-      {/* Tab Switcher */}
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
-        <button
-          onClick={() => setActiveTab('manual')}
-          style={{
-            flex: 1,
-            padding: '10px',
-            backgroundColor: activeTab === 'manual' ? '#2563eb' : '#e5e7eb',
-            color: activeTab === 'manual' ? '#fff' : '#374151',
-            border: 'none',
-            borderRadius: '6px',
-            fontWeight: 'bold',
-            cursor: 'pointer'
-          }}
-        >
-          ✍️ Manual Entry (Path A)
-        </button>
-
-        <button
-          onClick={() => setActiveTab('scanner')}
-          style={{
-            flex: 1,
-            padding: '10px',
-            backgroundColor: activeTab === 'scanner' ? '#2563eb' : '#e5e7eb',
-            color: activeTab === 'scanner' ? '#fff' : '#374151',
-            border: 'none',
-            borderRadius: '6px',
-            fontWeight: 'bold',
-            cursor: 'pointer'
-          }}
-        >
-          📷 AI Receipt Scanner (Path B)
-        </button>
-      </div>
-
-      {activeTab === 'manual' ? (
-        <ManualExpenseForm groupId={groupId} members={members} onExpenseAdded={fetchGroupData} />
-      ) : (
-        <ReceiptScanner groupId={groupId} members={members} onExpenseAdded={fetchGroupData} />
-      )}
     </div>
   );
 }
