@@ -3,16 +3,19 @@ export function calculateDebtSimplification(members, expenses) {
     return [];
   }
 
-  const netBalances = {};
+  const memberIds = members.map((m) => String(m.id || m.user_id)).filter(Boolean);
+  const totalMemberCount = memberIds.length;
 
-  // Initialize net balance for each member
-  members.forEach((m) => {
-    const id = String(m.id || m.user_id);
-    if (id) netBalances[id] = 0;
+  if (totalMemberCount === 0) return [];
+
+  // Map to hold pair balances: pairwiseDebts[fromId][toId] = amount
+  const pairwiseDebts = {};
+  memberIds.forEach((id1) => {
+    pairwiseDebts[id1] = {};
+    memberIds.forEach((id2) => {
+      pairwiseDebts[id1][id2] = 0;
+    });
   });
-
-  const memberIds = Object.keys(netBalances);
-  if (memberIds.length === 0) return [];
 
   expenses.forEach((expense) => {
     const payerId = String(expense.paid_by);
@@ -20,56 +23,48 @@ export function calculateDebtSimplification(members, expenses) {
 
     if (expense.is_settlement) {
       const receiverId = String(expense.received_by);
-      // Payer's balance increases (they paid off their debt)
-      if (netBalances[payerId] !== undefined) {
-        netBalances[payerId] += totalAmount;
-      }
-      // Receiver's balance decreases (they were paid back)
-      if (netBalances[receiverId] !== undefined) {
-        netBalances[receiverId] -= totalAmount;
+      // Settlement reduces debt directly from payer to receiver
+      if (pairwiseDebts[payerId] && pairwiseDebts[payerId][receiverId] !== undefined) {
+        pairwiseDebts[payerId][receiverId] -= totalAmount;
       }
     } else {
-      // Normal shared expense: Payer gets credited full amount
-      if (netBalances[payerId] !== undefined) {
-        netBalances[payerId] += totalAmount;
-      }
-
-      // Everyone pays an equal share
-      const share = totalAmount / memberIds.length;
+      // Normal expense: Each member owes their share directly to the payer
+      const share = totalAmount / totalMemberCount;
       memberIds.forEach((mId) => {
-        netBalances[mId] -= share;
+        if (mId !== payerId && pairwiseDebts[mId] && pairwiseDebts[mId][payerId] !== undefined) {
+          pairwiseDebts[mId][payerId] += share;
+        }
       });
     }
   });
 
-  const debtors = [];
-  const creditors = [];
-
-  Object.keys(netBalances).forEach((id) => {
-    const bal = netBalances[id];
-    if (bal < -0.01) debtors.push({ id, amount: -bal });
-    else if (bal > 0.01) creditors.push({ id, amount: bal });
-  });
-
+  // Net out debts directly between pairs (e.g., if S owes A 500 and A owes S 250 -> S owes A 250)
   const transactions = [];
-  let i = 0, j = 0;
 
-  while (i < debtors.length && j < creditors.length) {
-    const debt = debtors[i];
-    const cred = creditors[j];
-    const minAmount = Math.min(debt.amount, cred.amount);
+  for (let i = 0; i < memberIds.length; i++) {
+    for (let j = i + 1; j < memberIds.length; j++) {
+      const p1 = memberIds[i];
+      const p2 = memberIds[j];
 
-    transactions.push({
-      from: debt.id,
-      to: cred.id,
-      amount: minAmount.toFixed(2),
-    });
+      const p1OwesP2 = pairwiseDebts[p1][p2];
+      const p2OwesP1 = pairwiseDebts[p2][p1];
 
-    debt.amount -= minAmount;
-    cred.amount -= minAmount;
+      const netAmount = p1OwesP2 - p2OwesP1;
 
-    if (debt.amount < 0.01) i++;
-    if (cred.amount < 0.01) j++;
+      if (netAmount > 0.01) {
+        transactions.push({
+          from: p1,
+          to: p2,
+          amount: netAmount.toFixed(2),
+        });
+      } else if (netAmount < -0.01) {
+        transactions.push({
+          from: p2,
+          to: p1,
+          amount: Math.abs(netAmount).toFixed(2),
+        });
+      }
+    }
   }
 
   return transactions;
