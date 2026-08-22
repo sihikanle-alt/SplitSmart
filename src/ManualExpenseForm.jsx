@@ -5,30 +5,30 @@ export default function ManualExpenseForm({ groupId, members, onExpenseAdded }) 
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [paidBy, setPaidBy] = useState('');
-  const [splitType, setSplitType] = useState('equal'); // 'equal' | 'exact' | 'percentage'
+  const [splitType, setSplitType] = useState('equal');
   const [customSplits, setCustomSplits] = useState({});
 
-  const handleCustomSplitChange = (memberId, value) => {
-    setCustomSplits(prev => ({ ...prev, [memberId]: value }));
+  const handleCustomSplitChange = (memberId, val) => {
+    setCustomSplits(prev => ({ ...prev, [memberId]: val }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!description || !amount || !paidBy) {
-      alert('Please fill description, amount, and paid by fields!');
+      alert('Please fill out Description, Amount, and Who Paid!');
       return;
     }
 
-    const numericAmount = parseFloat(amount);
+    const numAmount = parseFloat(amount);
 
-    // Save expense to Supabase
+    // Save expense
     const { data: expense, error } = await supabase
       .from('expenses')
       .insert([
         {
           group_id: groupId,
           description,
-          amount: numericAmount,
+          amount: numAmount,
           paid_by: paidBy,
           split_type: splitType
         }
@@ -41,15 +41,27 @@ export default function ManualExpenseForm({ groupId, members, onExpenseAdded }) 
       return;
     }
 
-    // Save individual splits if splitType is exact or percentage
-    if (splitType !== 'equal' && expense) {
-      const splitsToInsert = members.map(m => ({
-        expense_id: expense.id,
-        user_id: m.id || m.user_id,
-        amount: splitType === 'exact' 
-          ? parseFloat(customSplits[m.id || m.user_id] || 0)
-          : (numericAmount * parseFloat(customSplits[m.id || m.user_id] || 0)) / 100
-      }));
+    // Save split calculations across saved members
+    if (expense && members.length > 0) {
+      const splitsToInsert = members.map(m => {
+        const mId = m.id || m.user_id;
+        let splitVal = 0;
+
+        if (splitType === 'equal') {
+          // Requirement 3: Split amount equally among total saved members
+          splitVal = numAmount / members.length;
+        } else if (splitType === 'exact') {
+          splitVal = parseFloat(customSplits[mId] || 0);
+        } else if (splitType === 'percentage') {
+          splitVal = (numAmount * parseFloat(customSplits[mId] || 0)) / 100;
+        }
+
+        return {
+          expense_id: expense.id,
+          user_id: mId,
+          amount: splitVal
+        };
+      });
 
       await supabase.from('expense_splits').insert(splitsToInsert);
     }
@@ -61,6 +73,9 @@ export default function ManualExpenseForm({ groupId, members, onExpenseAdded }) 
     setCustomSplits({});
     onExpenseAdded();
   };
+
+  // Requirement 3: Calculate equal share display preview
+  const equalShare = amount && members.length > 0 ? (parseFloat(amount) / members.length).toFixed(2) : 0;
 
   return (
     <div style={{ backgroundColor: '#1e293b', color: '#fff', padding: '20px', borderRadius: '8px', marginBottom: '20px' }}>
@@ -83,7 +98,7 @@ export default function ManualExpenseForm({ groupId, members, onExpenseAdded }) 
           style={{ padding: '10px', borderRadius: '6px', border: '1px solid #475569', backgroundColor: '#334155', color: '#fff' }}
         />
 
-        {/* Who Paid Dropdown */}
+        {/* Requirement 2: Shows saved member names inside 'Who Paid?' dropdown */}
         <div>
           <label style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Who Paid?</label>
           <select
@@ -92,15 +107,18 @@ export default function ManualExpenseForm({ groupId, members, onExpenseAdded }) 
             style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #475569', backgroundColor: '#334155', color: '#fff', marginTop: '4px' }}
           >
             <option value="">Select Member</option>
-            {members.map((m) => (
-              <option key={m.id || m.user_id} value={m.id || m.user_id}>
-                {m.name || m.full_name || m.email || `Member ${m.id?.slice(0, 4)}`}
-              </option>
-            ))}
+            {members.map((m) => {
+              const mId = m.id || m.user_id;
+              return (
+                <option key={mId} value={mId}>
+                  {m.name || m.full_name || 'Member'}
+                </option>
+              );
+            })}
           </select>
         </div>
 
-        {/* How to Split Dropdown */}
+        {/* Split Method */}
         <div>
           <label style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Split Method</label>
           <select
@@ -114,9 +132,16 @@ export default function ManualExpenseForm({ groupId, members, onExpenseAdded }) 
           </select>
         </div>
 
-        {/* Custom Split Inputs (If Exact or Percentage) */}
+        {/* Requirement 3: Equal split display indicator */}
+        {splitType === 'equal' && amount > 0 && members.length > 0 && (
+          <p style={{ margin: '0', fontSize: '0.85rem', color: '#38bdf8' }}>
+            💡 ₹{amount} divided equally across {members.length} members = <strong>₹{equalShare} per person</strong>
+          </p>
+        )}
+
+        {/* Exact or Percentage custom fields */}
         {splitType !== 'equal' && (
-          <div style={{ backgroundColor: '#0f172a', padding: '12px', borderRadius: '6px', marginTop: '8px' }}>
+          <div style={{ backgroundColor: '#0f172a', padding: '12px', borderRadius: '6px' }}>
             <p style={{ margin: '0 0 8px 0', fontSize: '0.85rem', color: '#94a3b8' }}>
               Enter {splitType === 'exact' ? 'Amount (₹)' : 'Percentage (%)'} for each member:
             </p>
