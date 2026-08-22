@@ -5,29 +5,34 @@ export function calculateDebtSimplification(members, expenses) {
 
   const netBalances = {};
 
-  // Initialize net balance for all members
   members.forEach((m) => {
     const id = m.id || m.user_id;
     if (id) netBalances[id] = 0;
   });
 
-  // Calculate balances based on expenses
   expenses.forEach((expense) => {
     const payerId = expense.paid_by;
     const totalAmount = parseFloat(expense.amount || 0);
 
-    if (netBalances[payerId] !== undefined) {
-      netBalances[payerId] += totalAmount;
-    }
-
-    // Split equally among all saved members
-    const share = totalAmount / members.length;
-    members.forEach((m) => {
-      const mId = m.id || m.user_id;
-      if (netBalances[mId] !== undefined) {
-        netBalances[mId] -= share;
+    // If it's a settlement, apply direct credit without re-splitting
+    if (expense.is_settlement) {
+      if (netBalances[payerId] !== undefined) {
+        netBalances[payerId] += totalAmount;
       }
-    });
+    } else {
+      // Regular shared expense split equally
+      if (netBalances[payerId] !== undefined) {
+        netBalances[payerId] += totalAmount;
+      }
+
+      const share = totalAmount / members.length;
+      members.forEach((m) => {
+        const mId = m.id || m.user_id;
+        if (netBalances[mId] !== undefined) {
+          netBalances[mId] -= share;
+        }
+      });
+    }
   });
 
   const debtors = [];

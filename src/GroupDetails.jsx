@@ -51,7 +51,6 @@ export default function GroupDetails({ groupId }) {
     setLoading(false);
   };
 
-  // Requirement 1: Save added member to database
   const handleAddMember = async (e) => {
     e.preventDefault();
     if (!newMemberName.trim()) return;
@@ -75,16 +74,26 @@ export default function GroupDetails({ groupId }) {
 
   const simplifiedDebts = calculateDebtSimplification(members, expenses);
 
+  // FIX: Settle Up direct transfer logic (Direct debt reduction without re-splitting)
   const handleSettleUp = async (fromUser, toUser, amount) => {
-    await supabase.from('expenses').insert([
+    const fromName = getMemberName(fromUser);
+    const toName = getMemberName(toUser);
+
+    const { error } = await supabase.from('expenses').insert([
       {
         group_id: groupId,
-        description: `Settlement: ${getMemberName(fromUser)} paid ${getMemberName(toUser)}`,
+        description: `🤝 Settlement: ${fromName} paid ${toName}`,
         amount: parseFloat(amount),
-        paid_by: fromUser
+        paid_by: fromUser,
+        is_settlement: true
       }
     ]);
-    fetchGroupData();
+
+    if (error) {
+      alert('Error recording settlement: ' + error.message);
+    } else {
+      fetchGroupData();
+    }
   };
 
   if (loading) return <p style={{ textAlign: 'center', color: '#fff' }}>Loading details...</p>;
@@ -94,11 +103,10 @@ export default function GroupDetails({ groupId }) {
     <div style={{ maxWidth: '800px', margin: '0 auto', padding: '10px' }}>
       <h2 style={{ textAlign: 'center', color: '#fff' }}>{group.name}</h2>
 
-      {/* 1. Saved Members Display & Input Form */}
+      {/* Saved Members */}
       <div style={{ backgroundColor: '#1e293b', padding: '16px', borderRadius: '8px', marginBottom: '20px' }}>
         <h4 style={{ margin: '0 0 10px 0', color: '#94a3b8' }}>Saved Members ({members.length})</h4>
         
-        {/* Saved member badges */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
           {members.length === 0 ? (
             <span style={{ fontSize: '0.85rem', color: '#64748b' }}>No members saved yet. Add below!</span>
@@ -111,7 +119,6 @@ export default function GroupDetails({ groupId }) {
           )}
         </div>
 
-        {/* Form to add new member */}
         <form onSubmit={handleAddMember} style={{ display: 'flex', gap: '8px' }}>
           <input
             type="text"
@@ -126,7 +133,7 @@ export default function GroupDetails({ groupId }) {
         </form>
       </div>
 
-      {/* 2. Path Tabs */}
+      {/* Path A & Path B */}
       <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
         <button
           onClick={() => setActiveTab('manual')}
@@ -161,14 +168,13 @@ export default function GroupDetails({ groupId }) {
         </button>
       </div>
 
-      {/* 3. Expense Entry (Passes members so Requirement 2 & 3 work) */}
       {activeTab === 'manual' ? (
         <ManualExpenseForm groupId={groupId} members={members} onExpenseAdded={fetchGroupData} />
       ) : (
         <ReceiptScanner groupId={groupId} members={members} onExpenseAdded={fetchGroupData} />
       )}
 
-      {/* Output Box */}
+      {/* Debt Output */}
       <div style={{ backgroundColor: '#ffffff', color: '#0f172a', padding: '20px', borderRadius: '8px', marginTop: '20px' }}>
         <h3 style={{ marginTop: 0 }}>⚖️ Debt Simplification & Output</h3>
 
